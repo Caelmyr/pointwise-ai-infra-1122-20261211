@@ -1,9 +1,9 @@
 """Handoff immutable material, leaving the producer's raw pool behind."""
 
 from fractions import Fraction
-from .publish import bundle
+from .publish import bundle, initial_reader
 from ..vault import Invalid, fingerprint, integer, slug
-from ..weigh import scalars
+from ..weigh import scalars, wire
 
 
 def proof_content(package):
@@ -12,10 +12,16 @@ def proof_content(package):
 
 def validate(package):
     common = {'pool', 'basis', 'mode', 'width', 'count', 'mass', 'moments', 'vector', 'seal'}
-    if not isinstance(package, dict) or package.get('mode') not in ('portable', 'final'):
+    if not isinstance(package, dict) or package.get('mode') not in ('portable', 'final', 'sealed'):
         raise Invalid('package has an unknown mode')
-    portable = package['mode'] == 'portable'
-    if set(package) != (common | {'entries', 'support'} if portable else common):
+    mode = package['mode']
+    carries_licences = mode in ('portable', 'sealed')
+    expected_fields = set(common)
+    if carries_licences:
+        expected_fields.update(('entries', 'support'))
+    if mode == 'sealed':
+        expected_fields.add('portable_fingerprint')
+    if set(package) != expected_fields:
         raise Invalid('package fields do not match its mode')
     if package['seal'] != fingerprint(proof_content(package)):
         raise Invalid('package seal does not match its contents')
@@ -23,9 +29,12 @@ def validate(package):
     check_basis(package['basis'])
     width = integer(package['width'], 'width', 1, 12)
     check_metrics(package, width)
-    if portable:
+    if carries_licences:
         validate_witnesses(package, width)
-        check_attested_totals(package, width)
+        if mode == 'portable':
+            check_attested_totals(package, width)
+        else:
+            check_sealed_totals(package, width)
     return package
 
 
@@ -60,15 +69,38 @@ def check_attested_totals(package, width):
     mass, moments = scalars(package['entries'].values(), width)
     if mass != package['mass'] or moments != package['moments']:
         raise Invalid('package metric does not match the witnessed material')
+    if package['vector'] != [wire(Fraction(value, mass)) for value in moments]:
+        raise Invalid('package vector does not match the witnessed material')
+
+
+def check_sealed_totals(package, width):
+    """The detached reader cannot see terminal rows, so it checks coherence.
+
+    The portable entries are a strict subset of the sealed joint material:
+    their mass never exceeds the sealed mass, and the published rational vector
+    must be exactly the sealed moments divided by the sealed mass. A fingerprint
+    binds the carried portable subset itself, so neither rows nor licences can
+    be tampered with after leaving the producer. Revocation later re-weights
+    only the carried portable subset.
+    """
+    subset = dict(entries=package['entries'], support=package['support'])
+    if package.get('portable_fingerprint') != fingerprint(subset):
+        raise Invalid('sealed portable subset does not match its fingerprint')
+    carried_mass, _ = scalars(package['entries'].values(), width)
+    if carried_mass > package['mass']:
+        raise Invalid('sealed package cannot carry more mass than its joint aggregate')
+    expected = [wire(Fraction(value, package['mass'])) for value in package['moments']]
+    if package['vector'] != expected:
+        raise Invalid('sealed vector does not match the joint moments')
 
 
 def validate_witnesses(package, width):
     entries = package['entries']
     support = package['support']
     if not isinstance(entries, dict) or not isinstance(support, dict) or entries.keys() != support.keys():
-        raise Invalid('portable package keys and source support must agree')
-    if len(entries) != package['count']:
-        raise Invalid('portable evidence does not have the published size')
+        raise Invalid('package keys and source support must agree')
+    if len(entries) > package['count']:
+        raise Invalid('portable evidence exceeds the published size')
     for key, row in entries.items():
         slug(key, 'candidate key')
         if not isinstance(row, dict) or set(row) != {'key', 'score', 'vector'} or row['key'] != key:
@@ -92,7 +124,7 @@ def load_package(vault, name, package):
     package = validate(package)
     if name != package['pool']:
         raise Invalid('package belongs to another pool')
-    initial = dict(package=package, active=sorted(package.get('entries', [])), retired=[], transactions={})
+    initial = initial_reader(package)
     with vault.edit('readers', name, create=initial) as reader:
         if reader['package']['seal'] != package['seal']:
             raise Invalid('this reader has another published package')

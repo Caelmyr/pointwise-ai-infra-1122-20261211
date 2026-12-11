@@ -29,6 +29,9 @@ class TestReplays(unittest.TestCase):
         self.assertTrue(result['matching_basis'])
         self.assertTrue(result['matching_moments'])
         self.assertTrue(result['matching_mass'])
+        self.assertTrue(result['matching_vector'])
+        self.assertTrue(result['matching_package'])
+        self.assertEqual(result['package_seal'], result['sharded_seal'])
         self.assertEqual((result['pool'], result['count']), ('fan', 19))
 
     def test_seed_fixes_candidate_values_and_shared_payloads(self):

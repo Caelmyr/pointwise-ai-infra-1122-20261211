@@ -97,3 +97,20 @@ class TestCustody(unittest.TestCase):
         self.assertEqual(report['removed'], [])
         self.assertEqual(report['last'], another['receipt'])
         self.assertEqual(timeline(vault, 'objects', 'red')['events'], [original, another])
+
+    def test_withdrawing_one_licence_keeps_candidates_licensed_by_another_owner(self):
+        shared = point('shared-key', 'red', 0, 5)
+        vault = pool([('one', [shared, dict(shared, owner='blue'),
+                               point('blue-only', 'blue', 1, 8)])])
+        dispatch.issue(vault, 'objects', 'portable')
+        receipt = revoke.withdraw(vault, 'objects', 'red', 'offboard-red')
+        self.assertEqual(receipt['after'], ['blue-only', 'shared-key'])
+        head = lookup.current(vault, 'objects')
+        self.assertEqual(head['active'], ['blue-only', 'shared-key'])
+        # Remaining weighted mean: (5 + 2*8) / 3 = 7
+        self.assertEqual((head['status'], head['vector']), ('ready', ['7/1']))
+        self.assertEqual(lookup.one(vault, 'objects', 'shared-key')['witnesses'], ['blue'])
+        second = revoke.withdraw(vault, 'objects', 'blue', 'offboard-blue')
+        self.assertEqual(second['after'], [])
+        self.assertEqual(lookup.current(vault, 'objects')['status'], 'empty')
+        self.assertTrue(revoke.chain(vault, 'objects')['intact'])

@@ -19,7 +19,7 @@ def compatibility(vault, name, client):
     if client not in ('fixed', 'revisable'):
         raise Invalid('unknown reader profile')
     package = bundle(vault, name)
-    actual = 'revisable' if package['mode'] == 'portable' else 'fixed'
+    actual = 'revisable' if package['mode'] in ('portable', 'sealed') else 'fixed'
     allowed = client == 'fixed' or actual == 'revisable'
     return dict(pool=name, issued=package['mode'], client=client, readable=allowed, seal=package['seal'],
                 width=package['width'], claim_count=package['count'])

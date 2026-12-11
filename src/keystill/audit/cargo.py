@@ -42,7 +42,7 @@ def receive_limits(vault, name):
     if provenance['mode'] == 'final':
         return dict(pool=name, mode=provenance['mode'], held=0, exact_receipts=0, available=provenance['count'])
     settled = len(document['transactions'])
-    return dict(pool=name, mode=provenance['mode'], held=provenance['count'] - len(document['active']),
+    return dict(pool=name, mode=provenance['mode'], held=len(provenance['entries']) - len(document['active']),
                 exact_receipts=settled, available=len(document['active']))
 
 

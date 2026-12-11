@@ -7,11 +7,12 @@ KeyStill 把多馆联合召回的同一候选汇成馆展检索向量。发行�
 ```sh
 export PYTHONPATH=src
 python3 -m keystill --vault ./work demo exhibit
+python3 -m keystill --vault ./work handoff sealed-session
 python3 -m keystill --vault ./work rehearse reader-drill
 python3 -m unittest discover -s tests -v
 ```
 
-命令输出单行 JSON。发行和领用使用不同目录时，通过 `export` 和 `load-package` 传输。JSON 参数可用 `@路径` 读取文件，或用 `-` 读取标准输入。
+命令输出单行 JSON。发行和领用使用不同目录时，通过 `export` 和 `load-package` 传输。JSON 参数可用 `@路径` 读取文件，或用 `-` 读取标准输入。不带模式参数的 `issue` 自动采用 `sealed` 承诺：终端材料只进入封定联合向量，两家便携馆源的条目和许可随件交付，接收馆离线撤源后按剩余可携授权重新计分；显式 `final`、`portable` 模式保留原流程。`handoff` 用固定冻结输入（两家本地馆权重 1、坐标 2 和 6，终端合作方权重 2、坐标 10）重演封定向量 `7/1` 到撤源后 `6/1` 的完整回执链。
 
 ```sh
 python3 -m keystill --vault ./work export exhibit > exhibit.json

@@ -17,7 +17,7 @@ def inspect_sample(vault, name, key):
         source = find(vault, name, key)
     except Invalid:
         source = None
-    return dict(pool=name, key=key, relay='portable', reader=downstream, origin=source,
+    return dict(pool=name, key=key, relay=package['mode'], reader=downstream, origin=source,
                 matches=source['candidate'] == downstream.get('material') if source and
                 downstream['state'] == 'available' else None)
 
@@ -28,6 +28,8 @@ def briefing(vault, name):
     counts = receive_limits(vault, name)
     if package['mode'] == 'final':
         disclosure = 'aggregate-only'
+    elif package['mode'] == 'sealed':
+        disclosure = 'sealed-joint-with-portable-witnesses'
     else:
         disclosure = 'portable-witnesses'
     return dict(pool=name, seal=package['seal'], basis=package['basis'], disclosure=disclosure,
@@ -45,7 +47,7 @@ def receipt_summary(vault, name, start=1, count=20):
 
 def releases(vault, limit=20):
     limit = integer(limit, 'package count', 1, 100)
-    groups = {'final': 0, 'portable': 0}
+    groups = {'final': 0, 'portable': 0, 'sealed': 0}
     report = []
     items = vault.names('readers')[:limit]
     for name in items:

@@ -2,6 +2,7 @@
 
 from ..dispatch import bundle, state
 from ..vault import Invalid, fingerprint, integer, slug
+from .drop import REVISABLE_MODES
 
 
 def receipt(vault, name, operation):
@@ -26,7 +27,7 @@ def fetch_range(vault, name, start=1, count=20):
 def view(vault, name, owner):
     reader = state(vault, name)
     package = reader['package']
-    if package['mode'] != 'portable':
+    if package['mode'] not in REVISABLE_MODES:
         raise Invalid('final package carries no individual source evidence')
     keys = sorted(key for key, sources in package['support'].items() if owner in sources)
     if not keys:
@@ -47,7 +48,7 @@ def check(vault, name, operation):
 def pending(vault, name):
     reader = state(vault, name)
     pack = reader['package']
-    if pack['mode'] == 'final':
+    if pack['mode'] not in REVISABLE_MODES or not pack['support']:
         return dict(pool=name, seal=pack['seal'], revocable=False, owners=[])
     current = set(reader['active'])
     remaining = {}

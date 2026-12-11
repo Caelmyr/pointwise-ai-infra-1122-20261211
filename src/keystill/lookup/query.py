@@ -5,15 +5,27 @@ from ..dispatch import state
 from ..vault import Invalid, integer
 from ..weigh import scalars, wire
 
+SCALE = 1 << 16
 
-def normalized(mass, sums, package):
-    return [wire(Fraction(coordinate, package['mass'])) for coordinate in sums]
+
+def normalized(mass, sums):
+    """Rational weighted mean of the currently licensed material."""
+    return [wire(Fraction(coordinate, mass)) for coordinate in sums]
 
 
 def current(vault, name):
     reader = state(vault, name)
     package = reader['package']
-    if package['mode'] == 'final':
+    mode = package['mode']
+    if mode == 'final':
+        status = 'ready'
+        count = package['count']
+        vector = package['vector']
+        mass = package['mass']
+        moments = package['moments']
+    elif mode == 'sealed' and not reader['retired']:
+        # The automatic commitment: query the sealed joint vector, which also
+        # contains terminal contributions that never left as raw entries.
         status = 'ready'
         count = package['count']
         vector = package['vector']
@@ -24,10 +36,10 @@ def current(vault, name):
         count = len(active)
         mass, moments = scalars((package['entries'][key] for key in active), package['width'])
         status = 'ready' if mass else 'empty'
-        vector = (package['vector'] if not reader['retired'] else normalized(mass, moments, package)) if mass else None
-    return dict(pool=name, seal=package['seal'], mode=package['mode'], status=status, count=count,
-                vector=vector, mass=wire(Fraction(mass, 65536)),
-                moments=[wire(Fraction(value, 65536)) for value in moments], active=reader['active'],
+        vector = normalized(mass, moments) if mass else None
+    return dict(pool=name, seal=package['seal'], mode=mode, status=status, count=count,
+                vector=vector, mass=wire(Fraction(mass, SCALE)),
+                moments=[wire(Fraction(value, SCALE)) for value in moments], active=reader['active'],
                 retired=reader['retired'])
 
 

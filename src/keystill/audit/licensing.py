@@ -19,6 +19,8 @@ def compare_origin(vault, name):
     unexpected = []
     mismatched = []
     for key, owners in permitted.items():
+        if not owners:
+            continue
         carried = package['support'].get(key, [])
         missing.extend([key, owner] for owner in owners if owner not in carried)
     for key, carried in package['support'].items():
@@ -33,7 +35,7 @@ def witness_page(vault, name, offset=0, limit=25):
     offset = integer(offset, 'offset', 0, 4096)
     limit = integer(limit, 'page size', 1, 100)
     package = bundle(vault, name)
-    if package['mode'] != 'portable':
+    if package['mode'] not in ('portable', 'sealed'):
         raise Invalid('final package carries no witness index')
     rows = []
     for key, owners in sorted(package['support'].items()):

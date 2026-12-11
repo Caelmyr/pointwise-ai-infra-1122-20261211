@@ -39,6 +39,7 @@ def actions():
         'source-profile': (licensing.license_profile, ('name',)),
         'source-history': (timeline, ('name', 'owner')),
         'demo': (replays.demo, ('name',)),
+        'handoff': (replays.handoff, ('name',)),
         'rehearse': (replays.rehearse, ('name',)),
         'fanout': (replays.fanout, ('name', 'seed:int', 'size:int')),
         'bench': (replays.bench, ('rounds:int',)),

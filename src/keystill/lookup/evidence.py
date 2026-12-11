@@ -1,6 +1,7 @@
 """Reader-facing views for extant packet material."""
 
 from ..dispatch import state
+from ..revoke.drop import REVISABLE_MODES
 from ..vault import Invalid, integer
 from .query import current
 
@@ -9,7 +10,7 @@ def parcel(vault, name, after=None, limit=30):
     limit = integer(limit, 'page size', 1, 100)
     document = state(vault, name)
     package = document['package']
-    if package['mode'] != 'portable':
+    if package['mode'] not in REVISABLE_MODES:
         raise Invalid('the final packet contains no individual material')
     removed = set(document['retired'])
     remaining = [key for key in document['active'] if after is None or key > after]
@@ -24,7 +25,7 @@ def parcel(vault, name, after=None, limit=30):
 def one(vault, name, key):
     document = state(vault, name)
     package = document['package']
-    if package['mode'] != 'portable':
+    if package['mode'] not in REVISABLE_MODES:
         raise Invalid('the final packet contains no individual material')
     material = package['entries'].get(key)
     if material is None:
@@ -45,7 +46,7 @@ def read_change(vault, name):
 def owner_visibility(vault, name, key):
     document = state(vault, name)
     package = document['package']
-    if package['mode'] != 'portable':
+    if package['mode'] not in REVISABLE_MODES:
         raise Invalid('this reader was supplied an aggregate')
     original = package['support'].get(key)
     if original is None:

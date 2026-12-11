@@ -3,9 +3,13 @@
 from ..dispatch import state
 from ..vault import Invalid, fingerprint, slug
 
+REVISABLE_MODES = ('portable', 'sealed')
 
-def remaining_keys(active, support, retired, owner):
-    return [key for key in active if owner not in support[key]]
+
+def live_keys(active, support, retired):
+    """Keep every candidate that still has at least one unretired licence."""
+    withdrawn = set(retired)
+    return [key for key in active if any(owner not in withdrawn for owner in support[key])]
 
 
 def withdraw(vault, name, owner, operation):
@@ -13,7 +17,7 @@ def withdraw(vault, name, owner, operation):
     operation = slug(operation, 'operation')
     with vault.edit('readers', name) as reader:
         package = reader['package']
-        if package['mode'] != 'portable':
+        if package['mode'] not in REVISABLE_MODES:
             raise Invalid('final package is not independently revisable')
         existing = reader['transactions'].get(operation)
         if existing is not None:
@@ -27,7 +31,7 @@ def withdraw(vault, name, owner, operation):
         already = owner in reader['retired']
         if not already:
             reader['retired'].append(owner)
-        active = before if already else remaining_keys(before, support, reader['retired'], owner)
+        active = before if already else live_keys(before, support, reader['retired'])
         reader['active'] = active
         receipt = dict(pool=name, owner=owner, operation=operation, seal=package['seal'],
                        serial=len(reader['transactions']) + 1, already=already,

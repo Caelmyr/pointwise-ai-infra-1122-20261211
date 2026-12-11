@@ -37,10 +37,19 @@ def fanout(vault, name, seed=41, size=30):
     altered = put(twin, name, split(records, max(1, size // 7)), owners)
     original_totals = weigh.pool_report(vault, name)
     alternate_totals = weigh.pool_report(twin, name)
+    # The actual handoff must be identical even when the upstream shards change.
+    dispatch.issue(vault, name, 'portable')
+    dispatch.issue(twin, name, 'portable')
+    original_package = dispatch.export(vault, name)
+    sharded_package = dispatch.export(twin, name)
+    shipped = ('mass', 'moments', 'vector', 'count')
     return dict(pool=name, seed=seed, count=size, matching_basis=frozen['basis'] == altered['basis'],
                 matching_mass=original_totals['mass'] == alternate_totals['mass'],
                 matching_moments=original_totals['moments'] == alternate_totals['moments'],
-                matching_vector=original_totals['vector'] == alternate_totals['vector'])
+                matching_vector=original_totals['vector'] == alternate_totals['vector'],
+                matching_package=all(original_package[field] == sharded_package[field] for field in shipped),
+                package_seal=original_package['seal'],
+                sharded_seal=sharded_package['seal'])
 
 
 def bench(vault, rounds=3):

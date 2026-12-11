@@ -79,3 +79,30 @@ class TestWeights(unittest.TestCase):
         self.assertFalse(comparison['same_vector'])
         self.assertEqual(comparison['moment_changes'], [dict(index=0, first='-1/1', second='0/1')])
         self.assertEqual((comparison['first_only'], comparison['second_only']), ([], []))
+
+    def test_pooled_vector_is_invariant_under_resharding_order_tails_and_nulls(self):
+        # The exact briefing case: weights (2**0, 2**1, 2**0) at coords (0, 6, 0).
+        rows = [point('a', 'red', 0, 0), point('b', 'blue', 1, 6), point('c', 'red', 0, 0)]
+        whole = pool([('full', rows)])
+        split = pool([('tail', rows[-1:]), ('head', rows[:2])])
+        shuffled = pool([('one', [rows[2], None, rows[0]]), ('two', [None, rows[1], rows[1]])])
+        expected_vector = ['3/1']
+        expected_mass = '4/1'
+        for rebuilt in (split, shuffled):
+            report = weigh.pool_report(rebuilt, 'objects')
+            reference = weigh.pool_report(whole, 'objects')
+            self.assertEqual(report['vector'], expected_vector)
+            self.assertEqual(report['mass'], expected_mass)
+            self.assertEqual(report, reference)
+
+    def test_piecewise_average_never_replaces_the_true_weighted_mean(self):
+        # Two shards with different local means; a naive per-shard average of
+        # (4 and 0) would give 2, but the true weighted mean is 10/3.
+        first = [point(f'a{i}', 'red', 0, 4) for i in range(2)]
+        second = [point('b0', 'blue', 0, 2)]
+        vault = pool([('shard-a', first), ('shard-b', second)])
+        report = weigh.pool_report(vault, 'objects')
+        self.assertEqual(report['mass'], '3/1')
+        self.assertEqual(report['vector'], ['10/3'])
+        single = pool([('only', first + second)])
+        self.assertEqual(weigh.pool_report(single, 'objects'), report)
