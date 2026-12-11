@@ -1,0 +1,105 @@
+"""Handoff immutable material, leaving the producer's raw pool behind."""
+
+from fractions import Fraction
+from .publish import bundle
+from ..vault import Invalid, fingerprint, integer, slug
+from ..weigh import scalars
+
+
+def proof_content(package):
+    return {field: value for field, value in package.items() if field != 'seal'}
+
+
+def validate(package):
+    common = {'pool', 'basis', 'mode', 'width', 'count', 'mass', 'moments', 'vector', 'seal'}
+    if not isinstance(package, dict) or package.get('mode') not in ('portable', 'final'):
+        raise Invalid('package has an unknown mode')
+    portable = package['mode'] == 'portable'
+    if set(package) != (common | {'entries', 'support'} if portable else common):
+        raise Invalid('package fields do not match its mode')
+    if package['seal'] != fingerprint(proof_content(package)):
+        raise Invalid('package seal does not match its contents')
+    slug(package['pool'], 'pool')
+    check_basis(package['basis'])
+    width = integer(package['width'], 'width', 1, 12)
+    check_metrics(package, width)
+    if portable:
+        validate_witnesses(package, width)
+        check_attested_totals(package, width)
+    return package
+
+
+def check_basis(value):
+    if not isinstance(value, str) or len(value) != 64 or any(digit not in '0123456789abcdef' for digit in value):
+        raise Invalid('package does not have a frozen basis identifier')
+
+
+def check_metrics(package, width):
+    count = integer(package['count'], 'count', 1, 4096)
+    mass = integer(package['mass'], 'scaled mass', count, count << 32)
+    moments = package['moments']
+    if not isinstance(moments, list) or len(moments) != width:
+        raise Invalid('package moments have the wrong width or type')
+    for moment in moments:
+        integer(moment, 'scaled moment', -mass * 100_000, mass * 100_000)
+    vector = package['vector']
+    if not isinstance(vector, list) or len(vector) != width:
+        raise Invalid('package vector has the wrong width')
+    for coordinate in vector:
+        if not isinstance(coordinate, str) or len(coordinate) > 4096 or '/' not in coordinate:
+            raise Invalid('package vector must contain rational coordinates')
+        try:
+            observed = Fraction(coordinate)
+        except (ValueError, ZeroDivisionError) as exc:
+            raise Invalid('package vector must contain rational coordinates') from exc
+        if abs(observed) > 100_000:
+            raise Invalid('package exceeds the coordinate limit')
+
+
+def check_attested_totals(package, width):
+    mass, moments = scalars(package['entries'].values(), width)
+    if mass != package['mass'] or moments != package['moments']:
+        raise Invalid('package metric does not match the witnessed material')
+
+
+def validate_witnesses(package, width):
+    entries = package['entries']
+    support = package['support']
+    if not isinstance(entries, dict) or not isinstance(support, dict) or entries.keys() != support.keys():
+        raise Invalid('portable package keys and source support must agree')
+    if len(entries) != package['count']:
+        raise Invalid('portable evidence does not have the published size')
+    for key, row in entries.items():
+        slug(key, 'candidate key')
+        if not isinstance(row, dict) or set(row) != {'key', 'score', 'vector'} or row['key'] != key:
+            raise Invalid('candidate fields do not match the key')
+        integer(row['score'], 'score', -16, 16)
+        vector = row['vector']
+        if not isinstance(vector, list) or len(vector) != width:
+            raise Invalid('candidate vector has the wrong width')
+        for coordinate in vector:
+            integer(coordinate, 'coordinate', -100_000, 100_000)
+        sources = support[key]
+        if not isinstance(sources, list) or not sources or len(sources) > 24:
+            raise Invalid('candidate lacks source support')
+        for owner in sources:
+            slug(owner, 'owner')
+        if len(set(sources)) != len(sources):
+            raise Invalid('candidate has duplicate owner support')
+
+
+def load_package(vault, name, package):
+    package = validate(package)
+    if name != package['pool']:
+        raise Invalid('package belongs to another pool')
+    initial = dict(package=package, active=sorted(package.get('entries', [])), retired=[], transactions={})
+    with vault.edit('readers', name, create=initial) as reader:
+        if reader['package']['seal'] != package['seal']:
+            raise Invalid('this reader has another published package')
+        return dict(pool=name, seal=package['seal'], mode=package['mode'], active=len(reader['active']),
+                    transactions=len(reader['transactions']))
+
+
+def export(vault, name):
+    package = bundle(vault, name)
+    return validate(package)
